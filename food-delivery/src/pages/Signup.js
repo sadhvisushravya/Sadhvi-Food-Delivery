@@ -4,6 +4,9 @@ import {FacebookLoginButton,GoogleLoginButton} from 'react-social-login-buttons'
 import './signup.css';
 import axios from 'axios';
 import Swal from 'sweetalert2';
+
+const API_URL = (process.env.REACT_APP_API_URL || 'http://localhost:3002').replace(/\/$/, '');
+
 class Signup extends React.Component{
     constructor(props){
         super(props);
@@ -14,48 +17,45 @@ class Signup extends React.Component{
             nameerror:false,
             emailerror:false,
             passworderror:false,
-            message:""
+            submitting:false
         }
         this.validateForm=this.validateForm.bind(this);
         this.onChangeInput=this.onChangeInput.bind(this);
 
     }
-    validateForm(){
-            const name= this.state.name;
-            const email= this.state.email;
+    validateForm(event){
+            event.preventDefault();
+            const name= this.state.name.trim();
+            const email= this.state.email.trim();
             const password= this.state.password;
 
-            if(name){
-                this.setState({nameerror:false})
-            }else{
-                this.setState({nameerror:true})
+            const nameerror = !name;
+            const emailerror = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+            const passworderror = password.length < 8;
+            this.setState({nameerror, emailerror, passworderror});
+
+            if(nameerror || emailerror || passworderror){
+                Swal.fire(
+                    'Check your details',
+                    'Enter your name, a valid email and a password of at least 8 characters.',
+                    'warning'
+                );
+                return;
             }
 
-            if(email){
-                this.setState({emailerror:false})
-            }else{
-                this.setState({emailerror:true})
-            }
-            
-            if(password){
-                this.setState({passworderror:false})
-            }else{
-                this.setState({passworderror:true})
-            }
-            var signupFormData={
-                name:name,
-                email:email,
-                password:password
-            }
-
-            console.log("-=-=-=--=-",signupFormData);
-
-            axios.post('http://localhost:3002/signup', signupFormData)
-              .then(function (response) {
-                Swal.fire('Congrats Success!')
+            this.setState({submitting:true});
+            axios.post(`${API_URL}/signup`, {name, email, password})
+              .then(() => {
+                this.setState({name:"", email:"", password:""});
+                Swal.fire('Congrats!', 'Your account has been created.', 'success');
               })
-              .catch(function (error) {
-                console.log(error);
+              .catch((error) => {
+                const message = (error.response && error.response.data && error.response.data.message)
+                    || 'Could not reach the server. It may be waking up, please try again in a minute.';
+                Swal.fire('Signup failed', message, 'error');
+              })
+              .finally(() => {
+                this.setState({submitting:false});
               });
     }
     onChangeInput(event){
@@ -65,7 +65,7 @@ class Signup extends React.Component{
     }
     render(){
         return(
-            <Form className="signup">
+            <Form className="signup" onSubmit={this.validateForm}>
                 <h2 className="text-center"><span>Sign Up Form</span> </h2>
                 <h3 className="text-center">Welcome</h3>
                 <FormGroup>
@@ -78,9 +78,9 @@ class Signup extends React.Component{
                 </FormGroup>
                 <FormGroup>
                     <Label className="mt-0 mb-0">Password</Label>
-                    <Input className="mt-0 mb-0" type="password" style={{border:(this.state.passworderror)?"1px solid red":""}} value={this.state.password} name="password" placeholder="Password"  onChange={(e)=>this.onChangeInput(e)}/>
+                    <Input className="mt-0 mb-0" type="password" style={{border:(this.state.passworderror)?"1px solid red":""}} value={this.state.password} name="password" placeholder="Password (min 8 characters)"  onChange={(e)=>this.onChangeInput(e)}/>
                 </FormGroup>
-                <Input type="submit" className="btn-lg btn-dark btn-block mt-0 mb-0" value="Sign Up" onClick={this.validateForm}/>
+                <Input type="submit" className="btn-lg btn-dark btn-block mt-0 mb-0" value={this.state.submitting ? "Signing up..." : "Sign Up"} disabled={this.state.submitting}/>
                 <div className="text-center pt-3 mt-1 mb-1">
                 Or continue with your social account
                 </div>

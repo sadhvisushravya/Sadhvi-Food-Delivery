@@ -1,48 +1,83 @@
 const express = require('express');
-const cors =require('cors');
-const bodyParser = require('body-parser');
+const cors = require('cors');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
 
-const hostname = 'localhost';
-const port = 3002;
-const app=express();
+const port = process.env.PORT || 3002;
+const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost/signup';
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 
-app.use(cors());
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+const User = mongoose.model('User', userSchema, 'users');
 
-mongoose.connect('mongodb://localhost/signup', {useNewUrlParser: true});
+const app = express();
+app.set('trust proxy', 1);
+app.use(cors({ origin: allowedOrigins }));
+app.use(express.json({ limit: '10kb' }));
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 
-app.use(bodyParser.urlencoded({extended:true}))
-
-app.use(bodyParser.json())
-
-app.post('/signup',function(req,res){
-
-    var name     =req.body.name;
-    var email    =req.body.email;
-    var password =req.body.password;
-
-    var SignUpSchema = mongoose.Schema({
-        name: String,
-        email: String,
-        password: String
-      });
-   
-      // compile schema to model
-      var User = mongoose.model('User', SignUpSchema, 'users');
-   
-      // a document instance
-      var User1 = new User({name:name, email:email, password:password  });
-   
-      // save model to database
-      User1.save(function (err, data) {
-        if (err) {
-            res.send({status:0,result:err})
-        }else{
-            res.send({status:1,result:data})
-        }
-      });
-  });
-
-app.listen(port, hostname, () => {
-  console.log(`Server running at http://${hostname}:${port}/`);
+const signupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 0, message: 'Too many signup attempts. Please try again later.' },
 });
+
+app.get('/', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.post('/signup', signupLimiter, async (req, res) => {
+  const { name, email, password } = req.body || {};
+
+  if (typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ status: 0, message: 'Name is required.' });
+  }
+  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ status: 0, message: 'Enter a valid email address.' });
+  }
+  if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+    return res
+      .status(400)
+      .json({ status: 0, message: 'Password must be between 8 and 72 characters.' });
+  }
+
+  try {
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await User.create({ name, email, password: hashedPassword });
+    res.status(201).json({
+      status: 1,
+      result: { id: user._id, name: user.name, email: user.email },
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ status: 0, message: 'This email is already registered.' });
+    }
+    console.error(err);
+    res.status(500).json({ status: 0, message: 'Something went wrong. Please try again.' });
+  }
+});
+
+mongoose
+  .connect(mongoUri)
+  .then(() => {
+    app.listen(port, () => {
+      console.log(`Server running on port ${port}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Could not connect to MongoDB:', err.message);
+    process.exit(1);
+  });
