@@ -1,28 +1,41 @@
 import React from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
 import {
   SidebarContainer,
-  Icon,
+  CloseButton,
   CloseIcon,
   SidebarMenu,
   SidebarLink,
-  SidebarRoute,
-  SideBtnWrap
+  SidebarButton,
 } from './SidebarElements';
 
 const Sidebar = ({ isOpen, toggle }) => {
+  const { user, logout } = useAuth();
+  const { count } = useCart();
+
   return (
-    <SidebarContainer isOpen={isOpen} onClick={toggle}>
-      <Icon onClick={toggle}>
+    <SidebarContainer isOpen={isOpen} onClick={toggle} aria-hidden={!isOpen}>
+      <CloseButton type='button' onClick={toggle} aria-label='Close menu'>
         <CloseIcon />
-      </Icon>
+      </CloseButton>
       <SidebarMenu>
-        <SidebarLink to='/'>Appetizers</SidebarLink>
-        <SidebarLink to='/'>Dish Of the Day</SidebarLink>
-        <SidebarLink to='/'>Desserts</SidebarLink>
+        <SidebarLink to='/#menu'>Menu</SidebarLink>
+        <SidebarLink to='/cart'>Cart{count > 0 ? ` (${count})` : ''}</SidebarLink>
+        {user ? (
+          <>
+            <SidebarLink to='/orders'>My Orders</SidebarLink>
+            <SidebarButton type='button' onClick={logout}>
+              Logout
+            </SidebarButton>
+          </>
+        ) : (
+          <>
+            <SidebarLink to='/login'>Login</SidebarLink>
+            <SidebarLink to='/signup'>Sign Up</SidebarLink>
+          </>
+        )}
       </SidebarMenu>
-      <SideBtnWrap>
-        <SidebarRoute to='/s'>SIGN UP</SidebarRoute>
-      </SideBtnWrap>
     </SidebarContainer>
   );
 };
